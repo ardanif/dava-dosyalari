@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud_firestore {
+  match /databases/{database}/documents {
+    // Yalnızca bu iki e-posta adresi okuyup yazabilir. Kendi adreslerinizi yazın.
+    function izinli() {
+      return request.auth != null
+        && request.auth.token.email in ['SENIN@gmail.com', 'SEVGILIN@gmail.com'];
+    }
+    match /{document=**} {
+      allow read, write: if izinli();
+    }
+  }
+}
