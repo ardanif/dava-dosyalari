@@ -1,0 +1,32 @@
+{
+ "cases": [
+  {
+   "id": "883065d7dee2",
+   "file": "883065d7dee2.json",
+   "order": 1,
+   "status": "yayinda",
+   "added": "2026-12-18"
+  },
+  {
+   "id": "04555649a8e9",
+   "file": "04555649a8e9.json",
+   "order": 2,
+   "status": "yayinda",
+   "added": "2026-12-18"
+  },
+  {
+   "id": "c1e1c9ef993c",
+   "file": "c1e1c9ef993c.json",
+   "order": 3,
+   "status": "yayinda",
+   "added": "2026-12-18"
+  },
+  {
+   "id": "abcfcfe69552",
+   "file": "abcfcfe69552.json",
+   "order": 4,
+   "status": "yayinda",
+   "added": "2026-12-18"
+  }
+ ]
+}
