@@ -6,39 +6,18 @@ const norm = s => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').repla
 const KIND = { otopsi: 'OTOPSİ RAPORU', ifade: 'İFADE TUTANAĞI', gazete: 'GAZETE', mesaj: 'MESAJ DÖKÜMÜ', not: 'EL YAZISI NOT', rapor: 'RAPOR', belge: 'BELGE', fotograf: 'FOTOĞRAF TUTANAĞI', kayit: 'KAYIT' };
 
 /* ---------------- veri katmanı ---------------- */
-let S; // store
-async function makeStore() {
-  if (new URLSearchParams(location.search).has('mock')) return mockStore();
-  const V = '10.12.2', base = `https://www.gstatic.com/firebasejs/${V}/`;
-  const [{ initializeApp }, A, F, { firebaseConfig }] = await Promise.all([
-    import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js'), import('./config.js')]);
-  if (!firebaseConfig.projectId || firebaseConfig.projectId === 'BURAYA') throw new Error('config.js içindeki Firebase ayarları henüz girilmemiş.');
-  const fb = initializeApp(firebaseConfig);
-  const auth = A.getAuth(fb);
-  await A.setPersistence(auth, A.browserLocalPersistence);
-  let db;
-  try { db = F.initializeFirestore(fb, { localCache: F.persistentLocalCache() }); } catch { db = F.getFirestore(fb); }
+// Her şey bu cihazın tarayıcısında saklanır (localStorage). Sunucu yok.
+let S;
+function makeStore() {
+  const K = 'dava:', subs = {};
+  const load = col => { try { return JSON.parse(localStorage.getItem(K + col) || '{}'); } catch { return {}; } };
+  const save = (col, o) => { try { localStorage.setItem(K + col, JSON.stringify(o)); } catch {} (subs[col] || []).forEach(f => f(structuredClone(o))); };
   return {
-    onAuth: cb => A.onAuthStateChanged(auth, u => cb(u && { uid: u.uid, email: u.email })),
-    signIn: (e, p) => A.signInWithEmailAndPassword(auth, e, p),
-    signOut: () => A.signOut(auth),
-    watch: (col, cb, err) => F.onSnapshot(F.collection(db, col), s => { const o = {}; s.forEach(d => o[d.id] = d.data()); cb(o); }, err),
-    get: async (col, id) => { const s = await F.getDoc(F.doc(db, col, id)); return s.exists() ? s.data() : null; },
-    set: (col, id, data, merge = true) => F.setDoc(F.doc(db, col, id), data, { merge }),
-    del: (col, id) => F.deleteDoc(F.doc(db, col, id)),
-  };
-}
-function mockStore() { // yalnızca yerel deneme için: ?mock
-  const data = {}, subs = {}; let authCb, user = null;
-  const fire = col => (subs[col] || []).forEach(f => f(structuredClone(data[col] || {})));
-  return {
-    onAuth: cb => { authCb = cb; setTimeout(() => cb(user)); },
-    signIn: async e => { user = { uid: 'u-' + e, email: e }; authCb(user); },
-    signOut: async () => { user = null; authCb(null); },
-    watch: (col, cb) => { (subs[col] ||= []).push(cb); setTimeout(() => cb(structuredClone(data[col] || {}))); },
-    get: async (col, id) => data[col]?.[id] ?? null,
-    set: async (col, id, d, merge = true) => { data[col] ||= {}; data[col][id] = merge ? { ...data[col][id], ...d } : d; fire(col); },
-    del: async (col, id) => { delete data[col]?.[id]; fire(col); },
+    onAuth: cb => setTimeout(() => cb({ uid: 'cihaz', email: 'bu cihaz' })),
+    watch: (col, cb) => { (subs[col] ||= []).push(cb); setTimeout(() => cb(load(col))); },
+    get: async (col, id) => load(col)[id] ?? null,
+    set: async (col, id, d, merge = true) => { const o = load(col); o[id] = merge ? { ...o[id], ...d } : d; save(col, o); },
+    del: async (col, id) => { const o = load(col); delete o[id]; save(col, o); },
   };
 }
 
@@ -57,20 +36,13 @@ function go(v, id, tab) { st = { view: v, id: id ?? null, tab: tab || 'brifing' 
 function toast(t) { const d = document.createElement('div'); d.className = 'msg bad'; d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:20'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 4000); }
 
 /* ---------------- ekranlar ---------------- */
-function vLogin(msg) {
-  backBtn.hidden = true;
-  app.innerHTML = `<div class="login"><form id="loginForm"><h2>Dosya odasına giriş</h2>
-  <label for="em">E-posta<input id="em" type="email" autocomplete="username" required></label>
-  <label for="pw">Şifre<input id="pw" type="password" autocomplete="current-password" required></label>
-  ${msg ? `<div class="msg bad">${esc(msg)}</div>` : ''}
-  <button class="pri">Giriş yap</button></form></div>`;
-}
 function vPass(msg) {
-  app.innerHTML = `<div class="login"><form id="passForm"><h2>Oyun şifresi</h2>
-  <p class="mute" style="margin:0">Dava dosyaları bu şifreyle mühürlü. Bir kez girmen yeter; ikiniz için de saklanır.</p>
-  <label for="gp">Oyun şifresi<input id="gp" type="password" autocomplete="off" required></label>
+  backBtn.hidden = true;
+  app.innerHTML = `<div class="login"><form id="passForm"><h2>Dosya odası kilitli</h2>
+  <p class="mute" style="margin:0">Şifreyi gir. Bu telefonda hatırlanır; bir daha sorulmaz.</p>
+  <label for="gp">Şifre<input id="gp" type="password" autocomplete="off" required></label>
   ${msg ? `<div class="msg bad">${esc(msg)}</div>` : ''}
-  <button class="pri">Dosyaları aç</button></form></div>`;
+  <button class="pri">Kilidi aç</button></form></div>`;
 }
 function envCard(id, i) {
   const c = cases[id], p = P(id), n = c.envelopes.length;
@@ -140,10 +112,8 @@ function tSus(c) {
 }
 function tNotes(c, p) {
   const mine = notes[noteId(st.id, me.uid)]?.text || '';
-  const others = Object.entries(notes).filter(([k, v]) => k.startsWith(st.id + '__') && k !== noteId(st.id, me.uid) && v.text);
-  return `<label for="notes">Senin defterin <span class="small mute">Yalnızca sen görürsün. Dava çözülünce karşılaştırırsınız.</span></label>
-  <textarea id="notes" data-notes style="min-height:50vh;font:22px/1.35 Caveat,cursive;background:#fff6b8;color:#1c1712">${esc(mine)}</textarea>
-  ${p.solved && others.length ? others.map(([, v]) => `<h3 style="font-size:22px;margin:24px 0 8px">${esc((v.email || '').split('@')[0])} ne düşünmüştü?</h3><div class="paper not">${esc(v.text)}</div>`).join('') : ''}`;
+  return `<label for="notes">Dedektif defteri <span class="small mute">Yazdıkça bu telefona kaydedilir.</span></label>
+  <textarea id="notes" data-notes style="min-height:50vh;font:22px/1.35 Caveat,cursive;background:#fff6b8;color:#1c1712">${esc(mine)}</textarea>`;
 }
 function tAccuse(c, p) {
   if (p.solved) return solution(c, p);
@@ -165,12 +135,12 @@ function solution(c, p) {
 function vBack() {
   const ids = index.map(r => r.id).filter(id => cases[id]).sort((a, b) => ['yayinda', 'sirada'].indexOf(status(a)) - ['yayinda', 'sirada'].indexOf(status(b)) || order(a) - order(b));
   return `<section class="casehead" style="padding-bottom:20px"><div class="wrap"><button class="ghost" type="button" data-home style="color:#cdbfa9;border-color:#3d3229;padding:0 12px">← Masa</button>
-  <h2 style="margin-top:12px">Arka oda</h2><p>Dosyaları masaya koyun ya da sıraya geri alın. Yeni dava için Claude'a "yeni dava yaz, sıraya koy" deyin; bir iki dakika içinde burada belirir.</p></div></section>
+  <h2 style="margin-top:12px">Arka oda</h2><p>Dosyaları masaya koyun ya da sıraya geri alın. Yeni dava için Claude'a "yeni dava yaz, sıraya koy" deyin; bir iki dakika içinde burada belirir. Masaya koymak her telefonda ayrı yapılır.</p></div></section>
   <section class="band"><div class="wrap"><div class="mgr">${ids.length ? ids.map(id => `<div class="mrow"><span class="pill ${status(id)}">${status(id) === 'yayinda' ? 'MASADA' : 'SIRADA'}</span>
    <span class="nm">${status(id) === 'sirada' ? 'Gizli dosya · ' + esc(cases[id].difficulty || '') : esc(cases[id].title)}</span>
    ${status(id) === 'sirada' ? `<button type="button" data-st="yayinda" data-id="${esc(id)}">Masaya koy</button>` : `<button type="button" data-st="sirada" data-id="${esc(id)}">Sıraya geri al</button>`}
    ${prog[id] ? `<button type="button" class="ghost" data-reset="${esc(id)}">İlerlemeyi sıfırla</button>` : ''}</div>`).join('') : '<div class="empty">Henüz dosya yok.</div>'}</div>
-  <p class="small mute" style="margin-top:24px">Giriş: ${esc(me.email)} · <button type="button" class="ghost" data-logout style="min-height:36px">Çıkış yap</button></p>
+  <p class="small mute" style="margin-top:24px">İlerleme ve defter bu telefonda saklanır. <button type="button" class="ghost" data-logout style="min-height:36px">Bu telefonu kilitle</button></p>
   </div></section>`;
 }
 function render() {
@@ -200,11 +170,10 @@ app.addEventListener('click', async e => {
   else if (d.st) await S.set('durum', d.id, { status: d.st, order: Date.now() });
   else if (d.reset) openModal(`<h2 style="font-size:24px">İlerleme sıfırlansın mı?</h2><p>Zarflar kapanır, denemeler silinir. Defterler kalır.</p><div class="row"><button class="pri" type="button" data-doreset="${esc(d.reset)}">Sıfırla</button><button type="button" data-cancel>Vazgeç</button></div>`);
   else if ('giveup' in d) { await saveP(st.id, { ...P(st.id), solved: true, gaveUp: true }); render(); }
-  else if ('logout' in d) { await S.signOut(); }
+  else if ('logout' in d) { await S.del('ayar', 'anahtar'); pass = null; cases = {}; vPass(); }
 });
 app.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target;
-  if (f.id === 'loginForm') { const b = f.querySelector('button'); b.disabled = true; try { await S.signIn(f.em.value.trim(), f.pw.value); } catch (x) { vLogin('Giriş olmadı. E-posta ya da şifre hatalı.'); } return; }
   if (f.id === 'passForm') return tryPass(f.gp.value, true);
   const c = cases[st.id]; if (!c) return; const p = P(st.id);
   if (f.dataset.gate) {
@@ -252,16 +221,16 @@ async function tryPass(p, save) {
   } catch (x) { if (x.message !== 'none') return vPass('Bu şifre dosyaları açmıyor.'); }
   pass = p;
   if (save) S.set('ayar', 'anahtar', { sifre: p }).catch(() => {});
+  cases = {};
   app.innerHTML = '<div class="wrap" style="padding:40px 16px"><p class="mute">Dosyalar açılıyor…</p></div>';
   await decryptAll(); render();
 }
 let unsubs = [];
 async function onUser(u) {
   unsubs.forEach(f => f && f()); unsubs = []; me = u; pass = null;
-  if (!u) return vLogin();
   app.innerHTML = '<div class="wrap" style="padding:40px 16px"><p class="mute">Dosya dolabı açılıyor…</p></div>';
   try { await loadIndex(); } catch { return app.innerHTML = '<div class="wrap panel"><div class="empty">Dava listesi yüklenemedi. İnternet bağlantını kontrol et.</div></div>'; }
-  const err = x => { console.warn(x); if (String(x?.code).includes('permission')) app.innerHTML = '<div class="wrap panel"><div class="empty"><p><b>Bu hesabın dosya odasına izni yok.</b></p><p class="mute">Firestore kurallarındaki e-posta listesine bak.</p></div></div>'; };
+  const err = x => console.warn(x);
   unsubs.push(S.watch('durum', o => { durum = o; soft(); }, err));
   unsubs.push(S.watch('ilerleme', o => { prog = o; soft(); }, err));
   unsubs.push(S.watch('defter', o => { notes = { ...o }; }, err));
@@ -272,6 +241,6 @@ async function onUser(u) {
   document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && me && pass) { try { const n = index.length; await loadIndex(); await decryptAll(); if (index.length !== n) soft(); } catch {} } });
 }
 try { st = JSON.parse(sessionStorage.getItem('st')) || st; } catch {}
-try { S = await makeStore(); S.onAuth(onUser); }
+try { S = makeStore(); S.onAuth(onUser); }
 catch (x) { app.innerHTML = `<div class="wrap panel"><div class="empty"><p><b>Uygulama başlatılamadı.</b></p><p class="mute">${esc(x.message)}</p></div></div>`; }
-if ('serviceWorker' in navigator && !location.search.includes('mock')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
